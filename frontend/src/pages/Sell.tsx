@@ -78,10 +78,13 @@ export default function Sell() {
   const [details, setDetails] = useState<DetailsState>(initialDetails);
   const [aiResult, setAiResult] = useState<AICheckResult | null>(null);
   const [aiChecking, setAiChecking] = useState(false);
-  const [aiChecked, setAiChecked] = useState(false);
+  const [aiCheckedFor, setAiCheckedFor] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
   const [publishing, setPublishing] = useState(false);
+
+  const mainPhotoUrl = photos.find((photo) => photo.url)?.url;
+  const aiChecked = aiCheckedFor !== null && aiCheckedFor === mainPhotoUrl;
 
   const categories = useQuery({
     queryKey: ['categories'],
@@ -96,6 +99,8 @@ export default function Sell() {
 
   const addPhotos = useCallback(
     (accepted: File[]) => {
+      // новый фото загружено — сбрасываем одиночный зап проверки AI
+      setAiCheckedFor(null);
       setPhotos((current) => {
         const room = MAX_PHOTOS - current.length;
         if (room <= 0) {
@@ -214,11 +219,11 @@ export default function Sell() {
       return;
     }
 
-    setAiChecked(true);
     setAiChecking(true);
     try {
       const result = await listingsApi.checkImages(imageUrls.slice(0, 1));
       setAiResult(result);
+      setAiCheckedFor(imageUrls[0]);
       setStep(2);
     } catch (error) {
       if (error instanceof ApiError && error.status === 503) {

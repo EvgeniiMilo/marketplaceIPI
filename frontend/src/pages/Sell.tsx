@@ -408,28 +408,18 @@ export default function Sell() {
                 ) : null}
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-4 border-t border-night-700 pt-5">
+              <div className="flex items-center justify-between gap-4 border-t border-night-700 pt-5">
                 <p className="text-xs text-muted">
                   {photos.length} из {MAX_PHOTOS} · {photos.filter((photo) => photo.key).length} загружено
                 </p>
-                <div className="flex items-center gap-2">
-                  <Button
-                    onClick={runAI}
-                    loading={aiChecking}
-                    icon={Wand2}
-                    disabled={photos.some((photo) => !photo.url)}
-                  >
-                    Проверить состояние по фото
-                  </Button>
-                  <Button
-                    onClick={handlePhotosNext}
-                    loading={uploading}
-                    icon={ArrowRight}
-                    disabled={photos.length < 1}
-                  >
-                    Продолжить
-                  </Button>
-                </div>
+                <Button
+                  onClick={handlePhotosNext}
+                  loading={uploading}
+                  icon={ArrowRight}
+                  disabled={photos.length < 1}
+                >
+                  Продолжить
+                </Button>
               </div>
 
               {uploading ? (
@@ -479,14 +469,25 @@ export default function Sell() {
                       </p>
                     </div>
                   </div>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    icon={Wand2}
-                    onClick={() => updateDetail('condition', aiResult.condition)}
-                  >
-                    Применить
-                  </Button>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      icon={Wand2}
+                      onClick={runAI}
+                      loading={aiChecking}
+                    >
+                      Проверить состояние по фото
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      icon={Wand2}
+                      onClick={() => updateDetail('condition', aiResult.condition)}
+                    >
+                      Применить
+                    </Button>
+                  </div>
                 </div>
               ) : null}
 

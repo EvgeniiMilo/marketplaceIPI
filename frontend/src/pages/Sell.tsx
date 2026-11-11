@@ -78,6 +78,7 @@ export default function Sell() {
   const [details, setDetails] = useState<DetailsState>(initialDetails);
   const [aiResult, setAiResult] = useState<AICheckResult | null>(null);
   const [aiChecking, setAiChecking] = useState(false);
+  const [aiChecked, setAiChecked] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
   const [publishing, setPublishing] = useState(false);
@@ -213,6 +214,7 @@ export default function Sell() {
       return;
     }
 
+    setAiChecked(true);
     setAiChecking(true);
     try {
       const result = await listingsApi.checkImages(imageUrls.slice(0, 1));
@@ -488,7 +490,7 @@ export default function Sell() {
                 icon={Wand2}
                 onClick={runAI}
                 loading={aiChecking}
-                disabled={photos.some((photo) => !photo.url)}
+                disabled={photos.some((photo) => !photo.url) || aiChecked}
               >
                 Проверить состояние по фото
               </Button>

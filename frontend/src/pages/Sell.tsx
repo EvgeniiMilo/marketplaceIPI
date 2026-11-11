@@ -215,7 +215,7 @@ export default function Sell() {
 
     setAiChecking(true);
     try {
-      const result = await listingsApi.checkImages(imageUrls);
+      const result = await listingsApi.checkImages(imageUrls.slice(0, 1));
       setAiResult(result);
       setStep(2);
     } catch (error) {
@@ -417,7 +417,7 @@ export default function Sell() {
                     onClick={runAI}
                     loading={aiChecking}
                     icon={Wand2}
-                    disabled={photos.length < 1}
+                    disabled={photos.some((photo) => !photo.url)}
                   >
                     Проверить состояние по фото
                   </Button>
@@ -469,7 +469,7 @@ export default function Sell() {
                               ? 'warning'
                               : aiResult.condition === 'excellent'
                                 ? 'success'
-                                : 'default'
+                                : 'warning'
                         }
                       >
                         {conditionLabel(aiResult.condition)}
@@ -664,7 +664,7 @@ export default function Sell() {
                             ? 'warning'
                             : details.condition === 'excellent'
                               ? 'success'
-                              : 'default'
+                              : 'warning'
                       }
                     >
                       {conditionLabel(details.condition)}

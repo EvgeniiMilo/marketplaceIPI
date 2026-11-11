@@ -474,15 +474,6 @@ export default function Sell() {
                       variant="ghost"
                       size="sm"
                       icon={Wand2}
-                      onClick={runAI}
-                      loading={aiChecking}
-                    >
-                      Проверить состояние по фото
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      icon={Wand2}
                       onClick={() => updateDetail('condition', aiResult.condition)}
                     >
                       Применить
@@ -490,6 +481,17 @@ export default function Sell() {
                   </div>
                 </div>
               ) : null}
+
+              <Button
+                variant="ghost"
+                size="sm"
+                icon={Wand2}
+                onClick={runAI}
+                loading={aiChecking}
+                disabled={photos.some((photo) => !photo.url)}
+              >
+                Проверить состояние по фото
+              </Button>
 
               <Field label="Название" htmlFor="title" required hint="Например: Винтажная куртка Carhartt Detroit 90-х">
                 <Input

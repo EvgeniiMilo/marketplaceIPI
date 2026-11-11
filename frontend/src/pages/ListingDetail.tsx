@@ -208,7 +208,21 @@ export default function ListingDetail() {
             <div className="flex flex-wrap items-center gap-2">
               <Badge tone="muted">{item.category}</Badge>
               <Badge tone="muted">{item.brand || 'Без бренда'}</Badge>
-              {item.condition ? <Badge tone="success">{conditionLabel(item.condition)}</Badge> : null}
+              {item.condition ? (
+                <Badge
+                  tone={
+                    item.condition === 'poor'
+                      ? 'danger'
+                      : item.condition === 'good'
+                        ? 'warning'
+                        : item.condition === 'excellent'
+                          ? 'success'
+                          : 'warning'
+                  }
+                >
+                  {conditionLabel(item.condition)}
+                </Badge>
+              ) : null}
               {item.seller_role === 'shop' ? <VerifiedShopBadge /> : null}
               {isOwn && item.status !== 'active' ? (
                 <Badge tone={item.status === 'rejected' ? 'danger' : 'muted'}>

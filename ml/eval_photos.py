@@ -109,6 +109,7 @@ def main() -> int:
     ap.add_argument("--class-prior", default="", help="5 чисел через запятую")
     ap.add_argument("--offset", type=float, default=0.0)
     ap.add_argument("--temperature", type=float, default=1.0)
+    ap.add_argument("--model-version", default="", help="model_version для ответа (по умолчанию — из имени файла)")
     ap.add_argument("--out", default="", help="куда сохранить CSV предсказаний")
     args = ap.parse_args()
 
@@ -163,6 +164,8 @@ def main() -> int:
                      temperature=args.temperature, bg_remove=args.bg_remove)
     if args.class_prior:
         overrides["prior"] = [float(x) for x in args.class_prior.split(",")]
+    if args.model_version:
+        overrides["model_version"] = args.model_version
     if args.onnx:
         pred = Predictor.from_onnx(args.onnx, **overrides)
     else:

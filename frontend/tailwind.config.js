@@ -23,6 +23,7 @@ export default {
         muted: '#B9C0CA',
         danger: '#E5484D',
         success: '#34D399',
+        warning: '#F5B83D',
       },
       fontFamily: {
         sans: ['Montserrat', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif'],

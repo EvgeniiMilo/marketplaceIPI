@@ -422,12 +422,22 @@ export default function Sell() {
                 <div className="flex flex-col gap-3 border border-night-600 bg-night-900/60 rounded-xl p-4 sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex items-start gap-3">
                     <Sparkles size={18} className="mt-0.5 text-muted" />
-                    <div>
-                      <p className="text-sm text-cream">
-                        AI-оценка состояния: <span className="text-cream">{conditionLabel(aiResult.condition)}</span>
-                      </p>
+                    <div className="space-y-2">
+                      <Badge
+                        tone={
+                          aiResult.condition === 'poor'
+                            ? 'danger'
+                            : aiResult.condition === 'good'
+                              ? 'warning'
+                              : aiResult.condition === 'excellent'
+                                ? 'success'
+                                : 'default'
+                        }
+                      >
+                        {conditionLabel(aiResult.condition)}
+                      </Badge>
                       <p className="text-[11px] text-muted">
-                        Уверенность {Math.round(aiResult.confidence * 100)}% · {aiResult.model_version}
+                        Уверенность: {aiResult.confidence >= 0.6 ? 'Высокая' : aiResult.confidence >= 0.35 ? 'Средняя' : 'Низкая'}
                       </p>
                     </div>
                   </div>
@@ -608,7 +618,19 @@ export default function Sell() {
                   <div className="flex flex-wrap gap-2">
                     <Badge tone="muted">{categoryName}</Badge>
                     <Badge tone="muted">{brandName}</Badge>
-                    <Badge tone="success">{conditionLabel(details.condition)}</Badge>
+                    <Badge
+                      tone={
+                        details.condition === 'poor'
+                          ? 'danger'
+                          : details.condition === 'good'
+                            ? 'warning'
+                            : details.condition === 'excellent'
+                              ? 'success'
+                              : 'default'
+                      }
+                    >
+                      {conditionLabel(details.condition)}
+                    </Badge>
                     <Badge tone="default">
                       {details.sale_type === 'auction' ? 'Аукцион' : 'Фиксированная цена'}
                     </Badge>

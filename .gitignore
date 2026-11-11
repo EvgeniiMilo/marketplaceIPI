@@ -6,3 +6,18 @@
 # Logs and temporary files
 *.log
 tmp/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# ML: веса и артефакты не коммитим (сотни МБ), качаются с Drive/Release
+ml/service/weights/*
+!ml/service/weights/.gitkeep
+*.pt
+*.onnx
+
+# Реальные фото для замера (не коммитим — пользовательские снимки)
+ml/test/

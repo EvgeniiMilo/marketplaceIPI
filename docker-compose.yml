@@ -49,6 +49,26 @@ services:
       timeout: 3s
       retries: 20
 
+  # ML-сервис (FastAPI). Отдельный профиль: `docker compose --profile ml up`.
+  # Веса не в образе — монтируются из ml/service/weights (см. ml/service/README.md).
+  ml-service:
+    profiles: ["ml"]
+    build: ./ml/service
+    container_name: vintage_ml
+    environment:
+      MODEL_ONNX: ${ML_MODEL_ONNX:-/models/model_E5b_masked_coral_aux.onnx}
+      MODEL_VERSION: ${ML_MODEL_VERSION:-E5b_masked_coral_aux}
+      READOUT: ${ML_READOUT:-argmax}
+      PRIOR_ALPHA: ${ML_PRIOR_ALPHA:-0.0}
+      AGGREGATE: ${ML_AGGREGATE:-prob}
+      MODEL_TEMPERATURE: ${ML_TEMPERATURE:-1.0}
+      BG_REMOVE: ${ML_BG_REMOVE:-0}
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./ml/service/weights:/models:ro
+    restart: unless-stopped
+
 volumes:
   pg_data:
   redis_data:

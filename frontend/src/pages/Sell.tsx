@@ -436,8 +436,8 @@ export default function Sell() {
                       >
                         {conditionLabel(aiResult.condition)}
                       </Badge>
-                      <p className="text-[11px] text-muted">
-                        Уверенность: {aiResult.confidence >= 0.6 ? 'Высокая' : aiResult.confidence >= 0.35 ? 'Средняя' : 'Низкая'}
+                      <p className="text-[11px] text-muted italic">
+                        AI-оценка состояния: предварительная, не является окончательной.
                       </p>
                     </div>
                   </div>

@@ -52,7 +52,7 @@ curl -F images=@photo1.jpg -F images=@photo2.jpg localhost:8000/predict
 | `MODEL_PATH` | — | путь к `ckpt_*.pt` (конфиг берётся из чекпоинта) |
 | `MODEL_ONNX` | — | путь к `model_*.onnx`; приоритетнее `MODEL_PATH` |
 | `MODEL_VERSION` | имя файла | попадает в ответ и `/healthz` |
-| `BG_REMOVE` | `0` | `1` — вырезать фон через `rembg` |
+| `BG_REMOVE` | `1` | `1` — вырезать фон через `rembg` (рекомендовано для телефонных фото) |
 | `READOUT` | `argmax` | `argmax` или `expect` (мат. ожидание по CORAL) |
 | `PRIOR_ALPHA` | `0.0` | коррекция перекоса классов: `p / prior**alpha` |
 | `CLASS_PRIOR` | — | приор классов через запятую, 5 чисел |

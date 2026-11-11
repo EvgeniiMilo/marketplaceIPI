@@ -16,7 +16,7 @@ import {
   Wand2,
 } from 'lucide-react';
 import { auctionsApi, listingsApi, uploadsApi } from '../api/endpoints';
-import { getErrorMessage } from '../api/client';
+import { ApiError, getErrorMessage } from '../api/client';
 import type { AICheckResult } from '../api/types';
 import { SmartImage } from '../components/SmartImage';
 import { Badge, Button, Field, Input, PageHeader, Select, Textarea } from '../components/ui';
@@ -29,6 +29,7 @@ interface Photo {
   file: File;
   preview: string;
   key?: string;
+  url?: string;
 }
 
 const MAX_PHOTOS = 3;
@@ -154,8 +155,8 @@ export default function Sell() {
   };
 
   const handlePhotosNext = async () => {
-    if (photos.length < 2) {
-      toast.error('Добавьте минимум 2 фото — так покупатели доверяют больше');
+    if (photos.length < 1) {
+      toast.error('Добавьте хотя бы одно фото');
       return;
     }
 
@@ -173,17 +174,23 @@ export default function Sell() {
         const byId = new Map(pending.map((photo, index) => [photo.id, uploaded[index]]));
         nextPhotos = photos.map((photo) => {
           const image = byId.get(photo.id);
-          return image ? { ...photo, key: image.key } : photo;
+          return image ? { ...photo, key: image.key, url: image.url } : photo;
         });
         setPhotos(nextPhotos);
       }
 
-      const keys = nextPhotos.map((photo) => photo.key).filter((key): key is string => Boolean(key));
+      const imageUrls = nextPhotos
+        .map((photo) => photo.url)
+        .filter((url): url is string => Boolean(url));
       try {
-        const result = await listingsApi.checkImages(keys);
+        const result = await listingsApi.checkImages(imageUrls);
         setAiResult(result);
-      } catch {
-        toast.info('AI-оценка недоступна, состояние можно указать вручную');
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 503) {
+          toast.error('Сервис проверки состояния временно недоступен, состояние можно указать вручную');
+        } else {
+          toast.info('AI-оценка недоступна, состояние можно указать вручную');
+        }
       }
       setStep(2);
     } catch (error) {
@@ -381,7 +388,7 @@ export default function Sell() {
                   onClick={handlePhotosNext}
                   loading={uploading}
                   icon={ArrowRight}
-                  disabled={photos.length < 2}
+                  disabled={photos.length < 1}
                 >
                   Продолжить
                 </Button>

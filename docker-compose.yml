@@ -61,8 +61,8 @@ services:
       READOUT: ${ML_READOUT:-argmax}
       PRIOR_ALPHA: ${ML_PRIOR_ALPHA:-0.0}
       AGGREGATE: ${ML_AGGREGATE:-prob}
-      MODEL_TEMPERATURE: ${ML_TEMPERATURE:-1.0}
-      BG_REMOVE: ${ML_BG_REMOVE:-0}
+      MODEL_TEMPERATURE: ${ML_TEMPERATURE:-1.6}
+      BG_REMOVE: ${ML_BG_REMOVE:-1}
     ports:
       - "8000:8000"
     volumes:

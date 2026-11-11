@@ -1082,6 +1082,17 @@ Baseline «всегда класс 3» на том же test: accuracy 0.3341, a
 - Доставка весов: артефакт GitHub Release (`.pt` ~114 МБ или `.onnx` ~110 МБ), монтируется в контейнер `ml-service`; в git веса не попадают.
 - Все таймауты и пороги в разделе «Отказоустойчивость» — стартовые, уточняются замером.
 
+### Интеграция с маркетплейсом (Go backend → FastAPI)
+
+Go backend (`internal/listing` + новый клиент `internal/ml`) вызывает FastAPI:
+
+- `POST /api/ai/check` — список фото → `/predict` → `condition` 1–5 → корзина `poor / fair / good / excellent` (`internal/ml.ConditionBucket`); ответ: `{condition, confidence, model_version}`.
+- `POST /api/listings/{id}/ai-check` — AI по объявлению через `images`.
+
+При недоступности FastAPI (`internal/ml.ErrUnavailable`) backend отвечает `503` — фронтенд (`Sell.tsx`) показывает «Сервис проверки состояния временно недоступен».
+
+Базовый URL: `ML_SERVICE_URL` (по умолчанию `http://localhost:8000`).
+
 ---
 
 ## Тестирование

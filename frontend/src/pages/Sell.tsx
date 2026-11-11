@@ -77,6 +77,7 @@ export default function Sell() {
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [details, setDetails] = useState<DetailsState>(initialDetails);
   const [aiResult, setAiResult] = useState<AICheckResult | null>(null);
+  const [aiChecking, setAiChecking] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
   const [publishing, setPublishing] = useState(false);
@@ -179,25 +180,52 @@ export default function Sell() {
         setPhotos(nextPhotos);
       }
 
-      const imageUrls = nextPhotos
-        .map((photo) => photo.url)
-        .filter((url): url is string => Boolean(url));
-      try {
-        const result = await listingsApi.checkImages(imageUrls);
-        setAiResult(result);
-      } catch (error) {
-        if (error instanceof ApiError && error.status === 503) {
-          toast.error('Сервис проверки состояния временно недоступен, состояние можно указать вручную');
-        } else {
-          toast.info('AI-оценка недоступна, состояние можно указать вручную');
-        }
-      }
       setStep(2);
     } catch (error) {
       toast.error(getErrorMessage(error, 'Не удалось загрузить фото'));
     } finally {
       setUploading(false);
       setProgress(0);
+    }
+  };
+
+  const runAI = async () => {
+    const pending = photos.filter((photo) => !photo.key);
+    let nextPhotos = photos;
+
+    if (pending.length > 0) {
+      setUploading(true);
+      setProgress(0);
+      const uploaded = await uploadsApi.upload(pending.map((photo) => photo.file), setProgress);
+      const byId = new Map(pending.map((photo, index) => [photo.id, uploaded[index]]));
+      nextPhotos = photos.map((photo) => {
+        const image = byId.get(photo.id);
+        return image ? { ...photo, key: image.key, url: image.url } : photo;
+      });
+      setPhotos(nextPhotos);
+    }
+
+    const imageUrls = nextPhotos
+      .map((photo) => photo.url)
+      .filter((url): url is string => Boolean(url));
+    if (imageUrls.length === 0) {
+      toast.error('Сначала загрузите фото');
+      return;
+    }
+
+    setAiChecking(true);
+    try {
+      const result = await listingsApi.checkImages(imageUrls);
+      setAiResult(result);
+      setStep(2);
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 503) {
+        toast.error('Сервис проверки состояния временно недоступен, состояние можно указать вручную');
+      } else {
+        toast.info('AI-оценка недоступна, состояние можно указать вручную');
+      }
+    } finally {
+      setAiChecking(false);
     }
   };
 
@@ -380,18 +408,28 @@ export default function Sell() {
                 ) : null}
               </div>
 
-              <div className="flex items-center justify-between gap-4 border-t border-night-700 pt-5">
+              <div className="flex flex-wrap items-center justify-between gap-4 border-t border-night-700 pt-5">
                 <p className="text-xs text-muted">
                   {photos.length} из {MAX_PHOTOS} · {photos.filter((photo) => photo.key).length} загружено
                 </p>
-                <Button
-                  onClick={handlePhotosNext}
-                  loading={uploading}
-                  icon={ArrowRight}
-                  disabled={photos.length < 1}
-                >
-                  Продолжить
-                </Button>
+                <div className="flex items-center gap-2">
+                  <Button
+                    onClick={runAI}
+                    loading={aiChecking}
+                    icon={Wand2}
+                    disabled={photos.length < 1}
+                  >
+                    Проверить состояние по фото
+                  </Button>
+                  <Button
+                    onClick={handlePhotosNext}
+                    loading={uploading}
+                    icon={ArrowRight}
+                    disabled={photos.length < 1}
+                  >
+                    Продолжить
+                  </Button>
+                </div>
               </div>
 
               {uploading ? (

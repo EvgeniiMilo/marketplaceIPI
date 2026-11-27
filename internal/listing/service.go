@@ -2,7 +2,10 @@ package listing
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 )
 
@@ -19,11 +22,12 @@ type Service interface {
 }
 
 type service struct {
-	repo Repository
+	repo  Repository
+	cache *CatalogCache
 }
 
-func NewService(repo Repository) Service {
-	return &service{repo: repo}
+func NewService(repo Repository, cache *CatalogCache) Service {
+	return &service{repo: repo, cache: cache}
 }
 
 func (s *service) GetCatalog(ctx context.Context, f CatalogFilter) (*CatalogPage, error) {
@@ -38,6 +42,19 @@ func (s *service) GetCatalog(ctx context.Context, f CatalogFilter) (*CatalogPage
 	}
 	f.Query = strings.TrimSpace(f.Query)
 
+	if s.cache == nil {
+		return s.loadCatalog(ctx, f)
+	}
+	load := func() (*CatalogPage, error) { return s.loadCatalog(ctx, f) }
+	params, err := json.Marshal(f)
+	if err != nil {
+		return load()
+	}
+	key := fmt.Sprintf("page:%x", sha256.Sum256(params))
+	return loadCatalogValue(ctx, s.cache, key, load)
+}
+
+func (s *service) loadCatalog(ctx context.Context, f CatalogFilter) (*CatalogPage, error) {
 	items, total, err := s.repo.GetAll(ctx, f)
 	if err != nil {
 		return nil, err
@@ -52,7 +69,9 @@ func (s *service) GetListing(ctx context.Context, id int64) (*ListingDetailRespo
 	if id <= 0 {
 		return nil, errors.New("invalid listing id")
 	}
-	return s.repo.GetByID(ctx, id)
+	return loadCatalogValue(ctx, s.cache, fmt.Sprintf("listing:%d", id), func() (*ListingDetailResponse, error) {
+		return s.repo.GetByID(ctx, id)
+	})
 }
 
 func (s *service) GetMyListings(ctx context.Context, sellerID int64) ([]MyListingResponse, error) {
@@ -75,7 +94,13 @@ func (s *service) UpdateListing(ctx context.Context, listingID, sellerID int64, 
 	if err != nil {
 		return err
 	}
-	return s.repo.Update(ctx, listingID, sellerID, l, req.ImageURLs)
+	if err := s.repo.Update(ctx, listingID, sellerID, l, req.ImageURLs); err != nil {
+		return err
+	}
+	if s.cache != nil {
+		s.cache.Invalidate(ctx)
+	}
+	return nil
 }
 
 func buildListing(sellerID int64, req CreateListingRequest) (*Listing, error) {

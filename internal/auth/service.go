@@ -14,13 +14,14 @@ const (
 )
 
 type Service struct {
-	repo  *Repository
-	cache *SessionCache
-	log   *slog.Logger
+	repo              *Repository
+	cache             *SessionCache
+	log               *slog.Logger
+	invalidateCatalog func(context.Context)
 }
 
-func NewService(repo *Repository, cache *SessionCache, log *slog.Logger) *Service {
-	return &Service{repo: repo, cache: cache, log: log}
+func NewService(repo *Repository, cache *SessionCache, log *slog.Logger, invalidateCatalog func(context.Context)) *Service {
+	return &Service{repo: repo, cache: cache, log: log, invalidateCatalog: invalidateCatalog}
 }
 
 type RegisterInput struct {
@@ -127,7 +128,11 @@ func (s *Service) UpdateMe(ctx context.Context, userID int64, in UpdateProfileIn
 		}
 	}
 
-	return s.repo.UpdateUserProfile(ctx, userID, name, email)
+	user, err := s.repo.UpdateUserProfile(ctx, userID, name, email)
+	if err == nil {
+		s.invalidateCatalog(ctx)
+	}
+	return user, err
 }
 
 func (s *Service) ChangePassword(ctx context.Context, userID int64, in ChangePasswordInput) error {

@@ -210,6 +210,12 @@ func main() {
 		WriteTimeout: 15 * time.Second,
 	}
 
+	auctionWorkerDone := make(chan struct{})
+	go func() {
+		defer close(auctionWorkerDone)
+		auction.RunClosingWorker(ctx, auctionRepo, log)
+	}()
+
 	go func() {
 		log.Info("starting server", "addr", srv.Addr)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -226,6 +232,7 @@ func main() {
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		log.Error("server forced to shutdown", "err", err)
 	}
+	<-auctionWorkerDone
 	log.Info("server gracefully stopped")
 }
 

@@ -2,6 +2,7 @@ package auction
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strconv"
 
@@ -31,7 +32,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 	id, err := h.svc.Create(r.Context(), user.ID, req)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		writeAuctionError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]int64{"id": id})
@@ -53,7 +54,7 @@ func (h *Handler) GetByID(w http.ResponseWriter, r *http.Request) {
 	id, _ := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
 	auction, err := h.svc.GetByID(r.Context(), id)
 	if err != nil {
-		writeError(w, http.StatusNotFound, "auction not found")
+		writeAuctionError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, auction)
@@ -75,10 +76,28 @@ func (h *Handler) PlaceBid(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.svc.PlaceBid(r.Context(), id, user.ID, req); err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		writeAuctionError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "bid placed"})
+}
+
+func writeAuctionError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, errAuctionNotFound), errors.Is(err, errListingNotFound):
+		writeError(w, http.StatusNotFound, err.Error())
+	case errors.Is(err, errOwnAuction), errors.Is(err, errNotOwner):
+		writeError(w, http.StatusForbidden, err.Error())
+	case errors.Is(err, errListingUnavailable), errors.Is(err, errAlreadyExists), errors.Is(err, errAlreadyLeading),
+		errors.Is(err, errNotStarted), errors.Is(err, errEnded), errors.Is(err, errNotActive),
+		errors.Is(err, errBidTooLow), errors.Is(err, errIdempotencyConflict):
+		writeError(w, http.StatusConflict, err.Error())
+	case errors.Is(err, errInvalidListingID), errors.Is(err, errInvalidStartPrice), errors.Is(err, errInvalidIncrement),
+		errors.Is(err, errInvalidSchedule), errors.Is(err, errStartInPast), errors.Is(err, errInvalidAmount), errors.Is(err, errInvalidIdempotencyKey):
+		writeError(w, http.StatusBadRequest, err.Error())
+	default:
+		writeError(w, http.StatusInternalServerError, "auction operation failed")
+	}
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

@@ -13,7 +13,7 @@ type Repository interface {
 	AddItem(ctx context.Context, cartID, listingID int64) error
 	RemoveItem(ctx context.Context, cartID, listingID int64) error
 	ClearCart(ctx context.Context, cartID int64) error
-	CheckListing(ctx context.Context, listingID int64) (int64, string, error)
+	CheckListing(ctx context.Context, listingID int64) (sellerID int64, status, saleType string, err error)
 }
 
 type pgRepository struct {
@@ -47,7 +47,7 @@ func (r *pgRepository) GetCartItems(ctx context.Context, cartID int64) ([]CartIt
 			SELECT storage_key FROM listing_images 
 			WHERE listing_id = l.id ORDER BY position ASC LIMIT 1
 		) img ON true
-		WHERE ci.cart_id = $1
+		WHERE ci.cart_id = $1 AND l.sale_type = 'fixed_price'
 		ORDER BY ci.added_at DESC
 	`
 	rows, err := r.db.Query(ctx, query, cartID)
@@ -88,9 +88,9 @@ func (r *pgRepository) ClearCart(ctx context.Context, cartID int64) error {
 	return err
 }
 
-func (r *pgRepository) CheckListing(ctx context.Context, listingID int64) (int64, string, error) {
+func (r *pgRepository) CheckListing(ctx context.Context, listingID int64) (int64, string, string, error) {
 	var sellerID int64
-	var status string
-	err := r.db.QueryRow(ctx, "SELECT seller_id, status FROM listings WHERE id = $1", listingID).Scan(&sellerID, &status)
-	return sellerID, status, err
+	var status, saleType string
+	err := r.db.QueryRow(ctx, "SELECT seller_id, status, sale_type FROM listings WHERE id = $1", listingID).Scan(&sellerID, &status, &saleType)
+	return sellerID, status, saleType, err
 }

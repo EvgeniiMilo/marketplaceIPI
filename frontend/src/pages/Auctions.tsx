@@ -5,6 +5,7 @@ import { auctionsApi } from '../api/endpoints';
 import { SmartImage } from '../components/SmartImage';
 import { Badge, Button, EmptyState, PageHeader, Skeleton } from '../components/ui';
 import { useNow } from '../hooks/useNow';
+import { auctionPhase, auctionPhaseLabels } from '../lib/auction';
 import { formatCountdown, formatMoney } from '../lib/format';
 import { cn } from '../lib/cn';
 
@@ -13,6 +14,7 @@ export default function Auctions() {
   const auctions = useQuery({
     queryKey: ['auctions'],
     queryFn: auctionsApi.list,
+    refetchInterval: 5_000,
   });
 
   const items = auctions.data ?? [];
@@ -22,7 +24,7 @@ export default function Auctions() {
       <PageHeader
         eyebrow="Аукционы"
         title="Редкие лоты уходят с молотка"
-        description="Ставки принимаются онлайн. Шаг фиксирован, деньги резервируются только после подтверждения сделки."
+        description="Первая ставка начинается со стартовой цены. Следующая должна повысить текущую цену как минимум на шаг лота."
         actions={
           <Link to="/" className="btn-ghost">
             В каталог
@@ -70,8 +72,10 @@ export default function Auctions() {
         ) : (
           <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
             {items.map((auction, index) => {
-              const remaining = new Date(auction.end_at).getTime() - now;
-              const ended = remaining <= 0;
+              const phase = auctionPhase(auction, now);
+              const countdownTo = phase === 'pending' ? auction.start_at : auction.end_at;
+              const remaining = new Date(countdownTo).getTime() - now;
+              const ended = phase !== 'pending' && phase !== 'active';
               return (
                 <Link
                   key={auction.id}
@@ -89,7 +93,7 @@ export default function Auctions() {
                     <div className="absolute left-3 top-3">
                       <Badge tone={ended ? 'danger' : 'muted'}>
                         <Timer size={11} />
-                        {ended ? 'Завершён' : formatCountdown(remaining)}
+                        {ended ? auctionPhaseLabels[phase] : `${phase === 'pending' ? 'Старт через ' : ''}${formatCountdown(remaining)}`}
                       </Badge>
                     </div>
                   </div>
@@ -97,7 +101,7 @@ export default function Auctions() {
                   <div className="flex flex-1 flex-col gap-3 p-5">
                     <div className="space-y-1.5">
                       <p className="text-[10px] uppercase tracking-[0.18em] text-muted">
-                        {auction.bids_count} ставок · шаг {formatMoney(auction.minimum_bid_increment)}
+                        {auction.bids_count} ставок · шаг {formatMoney(auction.minimum_bid_increment, true)}
                       </p>
                       <h3 className="line-clamp-2 font-display text-2xl leading-snug text-cream transition group-hover:text-cream">
                         {auction.title}
@@ -106,9 +110,11 @@ export default function Auctions() {
 
                     <div className="mt-auto flex items-end justify-between border-t border-night-700 pt-4">
                       <div>
-                        <p className="text-[10px] uppercase tracking-[0.16em] text-muted">Текущая ставка</p>
+                        <p className="text-[10px] uppercase tracking-[0.16em] text-muted">
+                          {auction.bids_count > 0 ? 'Текущая ставка' : 'Стартовая цена'}
+                        </p>
                         <p className={cn('mt-1 font-display text-2xl', ended ? 'text-muted' : 'text-cream')}>
-                          {formatMoney(auction.current_price)}
+                          {formatMoney(auction.current_price, true)}
                         </p>
                       </div>
                       <span className="flex items-center gap-1 text-[10px] uppercase tracking-[0.16em] text-muted transition group-hover:text-cream">

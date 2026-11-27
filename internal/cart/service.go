@@ -5,6 +5,8 @@ import (
 	"errors"
 )
 
+var errAuctionListing = errors.New("cannot add an auction listing to cart")
+
 type Service interface {
 	GetCart(ctx context.Context, userID int64) (*CartResponse, error)
 	AddItem(ctx context.Context, userID int64, listingID int64) error
@@ -48,9 +50,12 @@ func (s *service) GetCart(ctx context.Context, userID int64) (*CartResponse, err
 }
 
 func (s *service) AddItem(ctx context.Context, userID int64, listingID int64) error {
-	sellerID, status, err := s.repo.CheckListing(ctx, listingID)
+	sellerID, status, saleType, err := s.repo.CheckListing(ctx, listingID)
 	if err != nil {
 		return errors.New("listing not found")
+	}
+	if saleType == "auction" {
+		return errAuctionListing
 	}
 	if status != "active" {
 		return errors.New("listing is not available")

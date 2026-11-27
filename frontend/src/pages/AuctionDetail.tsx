@@ -1,14 +1,15 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Clock3, Gavel, RefreshCw, Trophy, UserRound } from 'lucide-react';
 import { auctionsApi } from '../api/endpoints';
-import { getErrorMessage } from '../api/client';
+import { ApiError, getErrorMessage } from '../api/client';
 import { useAuth } from '../context/auth';
 import { useToast } from '../context/toast';
 import { SmartImage } from '../components/SmartImage';
 import { Badge, Button, EmptyState, Field, Input, Skeleton } from '../components/ui';
 import { useNow } from '../hooks/useNow';
+import { auctionPhase, auctionPhaseLabels } from '../lib/auction';
 import { formatCountdown, formatDate, formatMoney } from '../lib/format';
 import { cn } from '../lib/cn';
 
@@ -18,42 +19,56 @@ export default function AuctionDetail() {
   const queryClient = useQueryClient();
   const { user, isAuthenticated, isModerator } = useAuth();
   const toast = useToast();
-  const [amount, setAmount] = useState('');
+  const [draft, setDraft] = useState<{ auctionId: string; amount: string }>();
+  const attempt = useRef<{ auctionId: number; amount: number; key: string }>(null);
 
   const auction = useQuery({
     queryKey: ['auction', id],
     queryFn: () => auctionsApi.get(id!),
     enabled: Boolean(id),
-    refetchInterval: 15_000,
+    refetchInterval: ({ state }) => (
+      state.data?.status === 'finished' || state.data?.status === 'cancelled' ? false : 5_000
+    ),
   });
 
-  const minimumBid = auction.data
-    ? auction.data.current_price + auction.data.minimum_bid_increment
-    : 0;
-
-  // Keep the input in sync with the current minimum without an effect:
-  // after every accepted bid the minimum changes and the field is refreshed.
-  const [suggestedFor, setSuggestedFor] = useState(0);
-  if (minimumBid > 0 && suggestedFor !== minimumBid) {
-    setSuggestedFor(minimumBid);
-    setAmount(String(minimumBid));
-  }
+  const minimumBid = auction.data?.minimum_bid ?? 0;
+  const amount = draft && draft.auctionId === id ? draft.amount : String(minimumBid);
+  const setAmount = (value: string) => {
+    if (id) setDraft({ auctionId: id, amount: value });
+  };
 
   const placeBid = useMutation({
     mutationFn: async () => {
       const value = Number(amount);
-      if (!Number.isFinite(value) || value < minimumBid) {
-        throw new Error(`Минимальная ставка — ${formatMoney(minimumBid)}`);
+      if (!Number.isFinite(value) || value <= 0 || value !== Number(value.toFixed(2))) {
+        throw new Error('Введите положительную сумму с точностью до копейки');
       }
-      const key = crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`;
-      await auctionsApi.placeBid(Number(id), value, key);
+      if (value < minimumBid) {
+        throw new Error(`Минимальная ставка — ${formatMoney(minimumBid, true)}`);
+      }
+      const auctionId = Number(id);
+      if (attempt.current?.auctionId !== auctionId || attempt.current.amount !== value) {
+        const key = crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+        attempt.current = { auctionId, amount: value, key };
+      }
+      await auctionsApi.placeBid(auctionId, value, attempt.current.key);
     },
     onSuccess: async () => {
+      attempt.current = null;
+      setDraft(undefined);
       toast.success('Ставка принята');
       await queryClient.invalidateQueries({ queryKey: ['auction', id] });
       await queryClient.invalidateQueries({ queryKey: ['auctions'] });
     },
-    onError: (error) => toast.error(getErrorMessage(error, 'Не удалось сделать ставку')),
+    onError: async (error) => {
+      toast.error(getErrorMessage(error, 'Не удалось сделать ставку'));
+      if (error instanceof ApiError && error.status >= 400 && error.status < 500) {
+        attempt.current = null;
+        if (error.status === 409) {
+          await queryClient.invalidateQueries({ queryKey: ['auction', id] });
+        }
+      }
+    },
   });
 
   if (auction.isLoading) {
@@ -70,28 +85,38 @@ export default function AuctionDetail() {
     );
   }
 
-  if (auction.isError || !auction.data) {
+  if (!auction.data) {
+    const missing = auction.error instanceof ApiError && auction.error.status === 404;
     return (
       <div className="container-luxe py-20">
         <EmptyState
           icon={RefreshCw}
-          title="Аукцион не найден"
-          description="Возможно, лот уже завершён или снят с торгов."
-          action={
+          title={missing ? 'Аукцион не найден' : 'Не удалось загрузить аукцион'}
+          description={missing ? 'Проверьте ссылку или выберите другой лот.' : 'Проверьте соединение и повторите попытку.'}
+          action={missing ? (
             <Link to="/auctions" className="btn-ghost">
               Все аукционы
             </Link>
-          }
+          ) : (
+            <Button variant="ghost" onClick={() => auction.refetch()} loading={auction.isFetching}>
+              Повторить
+            </Button>
+          )}
         />
       </div>
     );
   }
 
   const item = auction.data;
-  const remaining = new Date(item.end_at).getTime() - now;
-  const ended = remaining <= 0 || item.status !== 'active';
+  const phase = auctionPhase(item, now);
+  const isOpen = phase === 'active';
+  const countdownTo = phase === 'pending' ? item.start_at : item.end_at;
+  const remaining = new Date(countdownTo).getTime() - now;
   const isLeader = Boolean(user && item.leader_id === user.id);
   const isOwner = Boolean(user && item.seller_id === user.id);
+  const isWinner = Boolean(user && item.winner_id === user.id);
+  const wasOutbid = isOpen && !isLeader && Boolean(user && item.bids.some((bid) => bid.bidder_id === user.id));
+  const showTimer = phase === 'pending' || isOpen;
 
   return (
     <div className="container-luxe py-8 md:py-12">
@@ -121,17 +146,17 @@ export default function AuctionDetail() {
             eager
           />
           <div className="flex flex-wrap items-center gap-2">
-            <Badge tone={ended ? 'danger' : 'muted'}>
+            <Badge tone={isOpen || phase === 'pending' ? 'muted' : 'danger'}>
               <Gavel size={11} />
-              {ended ? 'Торги завершены' : 'Идут торги'}
+              {auctionPhaseLabels[phase]}
             </Badge>
             <Badge tone="muted">{item.bids_count} ставок</Badge>
-            {isLeader ? (
+            {(isOpen && isLeader) || isWinner ? (
               <Badge tone="success">
                 <Trophy size={11} />
-                Вы лидируете
+                {isWinner ? 'Вы победили' : 'Вы лидируете'}
               </Badge>
-            ) : null}
+            ) : wasOutbid ? <Badge tone="danger">Вас перебили</Badge> : null}
           </div>
           <h1 className="font-display text-4xl leading-[1.02] text-cream sm:text-5xl">{item.title}</h1>
           <p className="text-sm leading-relaxed text-muted">
@@ -147,25 +172,25 @@ export default function AuctionDetail() {
           <div className="border border-night-600 bg-night-900/60 rounded-xl p-6">
             <div className="flex items-center justify-between gap-4">
               <div>
-                <p className="label">Текущая ставка</p>
-                <p className="mt-2 font-display text-5xl text-cream">{formatMoney(item.current_price)}</p>
+                <p className="label">{item.bids_count > 0 ? 'Текущая ставка' : 'Стартовая цена'}</p>
+                <p className="mt-2 font-display text-5xl text-cream">{formatMoney(item.current_price, true)}</p>
               </div>
               <div className="text-right">
-                <p className="label">Осталось</p>
-                <p className={cn('mt-2 flex items-center gap-2 font-display text-2xl', ended ? 'text-danger' : 'text-cream')}>
+                {showTimer ? <p className="label">{phase === 'pending' ? 'До начала' : 'До окончания'}</p> : null}
+                <p className={cn('mt-2 flex items-center gap-2 font-display text-2xl', showTimer ? 'text-cream' : 'text-muted')}>
                   <Clock3 size={18} />
-                  {formatCountdown(remaining)}
+                  {showTimer ? formatCountdown(remaining) : auctionPhaseLabels[phase]}
                 </p>
               </div>
             </div>
             <div className="mt-5 grid grid-cols-2 gap-4 border-t border-night-600 pt-4 text-xs">
               <div>
                 <p className="text-muted">Стартовая цена</p>
-                <p className="mt-1 text-cream">{formatMoney(item.start_price)}</p>
+                <p className="mt-1 text-cream">{formatMoney(item.start_price, true)}</p>
               </div>
               <div>
                 <p className="text-muted">Шаг ставки</p>
-                <p className="mt-1 text-cream">{formatMoney(item.minimum_bid_increment)}</p>
+                <p className="mt-1 text-cream">{formatMoney(item.minimum_bid_increment, true)}</p>
               </div>
               <div>
                 <p className="text-muted">Начало</p>
@@ -179,12 +204,20 @@ export default function AuctionDetail() {
           </div>
 
           <div className="border border-night-600 bg-night-900/60 rounded-xl p-6">
-            <p className="font-display text-2xl text-cream">Сделать ставку</p>
-            <p className="mt-1 text-xs text-muted">
-              Минимальная ставка — {formatMoney(minimumBid)}
-            </p>
+            <p className="font-display text-2xl text-cream">{isOpen ? 'Сделать ставку' : auctionPhaseLabels[phase]}</p>
+            {isOpen ? (
+              <p className="mt-1 text-xs text-muted">Минимальная ставка — {formatMoney(minimumBid, true)}</p>
+            ) : null}
 
-            {!isAuthenticated ? (
+            {!isOpen ? (
+              phase === 'finished' && isWinner ? (
+                <Link to="/orders" className="btn-primary mt-4 w-full">Перейти к заказам</Link>
+              ) : phase === 'finished' ? (
+                <p className="mt-2 text-sm text-muted">
+                  {item.winner_id ? `Победитель — участник #${item.winner_id}` : 'Лот завершён без ставок.'}
+                </p>
+              ) : null
+            ) : !isAuthenticated ? (
               <Link to="/login" state={{ from: `/auctions/${item.id}` }} className="btn-primary mt-4 w-full">
                 Войти, чтобы участвовать
               </Link>
@@ -196,6 +229,8 @@ export default function AuctionDetail() {
               <p className="mt-4 rounded-lg border border-night-600 bg-night-850 px-4 py-3 text-xs text-muted">
                 Нельзя делать ставки на собственный лот.
               </p>
+            ) : isLeader ? (
+              <p className="mt-4 text-xs text-muted">Ваша ставка сейчас самая высокая.</p>
             ) : (
               <form
                 className="mt-4 space-y-3"
@@ -209,10 +244,10 @@ export default function AuctionDetail() {
                     id="bid-amount"
                     type="number"
                     min={minimumBid}
-                    step={item.minimum_bid_increment}
+                    step="0.01"
                     value={amount}
                     onChange={(event) => setAmount(event.target.value)}
-                    disabled={ended}
+                    disabled={placeBid.isPending}
                   />
                 </Field>
                 <Button
@@ -220,9 +255,8 @@ export default function AuctionDetail() {
                   className="w-full"
                   icon={Gavel}
                   loading={placeBid.isPending}
-                  disabled={ended}
                 >
-                  {ended ? 'Торги завершены' : 'Поставить'}
+                  Поставить
                 </Button>
                 <div className="flex gap-2">
                   {[0, 1, 2].map((step) => {
@@ -231,11 +265,11 @@ export default function AuctionDetail() {
                       <button
                         key={step}
                         type="button"
-                        onClick={() => setAmount(String(value))}
-                        disabled={ended}
+                        onClick={() => setAmount(value.toFixed(2))}
+                        disabled={placeBid.isPending}
                         className="flex-1 rounded-lg border border-night-600 py-2 text-[10px] uppercase tracking-[0.12em] text-muted transition hover:border-night-500 hover:text-night-500 disabled:opacity-40"
                       >
-                        {formatMoney(value)}
+                        {formatMoney(value, true)}
                       </button>
                     );
                   })}
@@ -248,7 +282,7 @@ export default function AuctionDetail() {
             <p className="label">История ставок</p>
             {item.bids.length === 0 ? (
               <p className="rounded-xl border border-dashed border-night-600 px-4 py-6 text-center text-xs text-muted">
-                Пока нет ставок. Станьте первым.
+                {isOpen ? 'Пока нет ставок. Станьте первым.' : 'Ставок нет.'}
               </p>
             ) : (
               <div className="divide-y divide-night-700 overflow-hidden rounded-xl border border-night-600">
@@ -264,8 +298,10 @@ export default function AuctionDetail() {
                       </div>
                     </div>
                     <div className="text-right">
-                      <p className="text-sm text-cream">{formatMoney(bid.amount)}</p>
-                      {index === 0 ? <p className="text-[10px] uppercase tracking-[0.14em] text-muted">лидер</p> : null}
+                      <p className="text-sm text-cream">{formatMoney(bid.amount, true)}</p>
+                      {index === 0 && (isOpen || item.winner_id) ? (
+                        <p className="text-[10px] uppercase tracking-[0.14em] text-muted">{item.winner_id ? 'победитель' : 'лидер'}</p>
+                      ) : null}
                     </div>
                   </div>
                 ))}

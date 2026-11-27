@@ -8,6 +8,7 @@ type Auction struct {
 	StartPrice          float64   `json:"start_price"`
 	CurrentPrice        float64   `json:"current_price"`
 	MinimumBidIncrement float64   `json:"minimum_bid_increment"`
+	MinimumBid          float64   `json:"minimum_bid"`
 	LeaderID            *int64    `json:"leader_id"`
 	BidsCount           int       `json:"bids_count"`
 	StartAt             time.Time `json:"start_at"`
@@ -17,12 +18,11 @@ type Auction struct {
 }
 
 type Bid struct {
-	ID             int64     `json:"id"`
-	AuctionID      int64     `json:"auction_id"`
-	BidderID       int64     `json:"bidder_id"`
-	Amount         float64   `json:"amount"`
-	IdempotencyKey *string   `json:"idempotency_key"`
-	CreatedAt      time.Time `json:"created_at"`
+	ID        int64     `json:"id"`
+	AuctionID int64     `json:"auction_id"`
+	BidderID  int64     `json:"bidder_id"`
+	Amount    float64   `json:"amount"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 type CreateAuctionRequest struct {

@@ -1,5 +1,5 @@
 {
   "model_version": "E5b_masked_coral_aux",
-  "mode": "healthy",
+  "mode": "degraded",
   "description": "Production ONNX checkpoint calibrated on second-hand clothing dataset"
 }

@@ -131,7 +131,21 @@ export default function ModerationDetail() {
           <div className="flex flex-wrap items-center gap-2">
             <Badge tone="muted">{item.category}</Badge>
             <Badge tone="muted">{item.brand || 'Без бренда'}</Badge>
-            {item.condition ? <Badge tone="success">{conditionLabel(item.condition)}</Badge> : null}
+            {item.condition ? (
+              <Badge
+                tone={
+                  item.condition === 'poor'
+                    ? 'danger'
+                    : item.condition === 'good'
+                      ? 'warning'
+                      : item.condition === 'excellent'
+                        ? 'success'
+                        : 'warning'
+                }
+              >
+                {conditionLabel(item.condition)}
+              </Badge>
+            ) : null}
           </div>
 
           <div className="space-y-2">

@@ -16,7 +16,7 @@ import {
   Wand2,
 } from 'lucide-react';
 import { auctionsApi, listingsApi, uploadsApi } from '../api/endpoints';
-import { getErrorMessage } from '../api/client';
+import { ApiError, getErrorMessage } from '../api/client';
 import type { AICheckResult } from '../api/types';
 import { SmartImage } from '../components/SmartImage';
 import { Badge, Button, Field, Input, PageHeader, Select, Textarea } from '../components/ui';
@@ -29,6 +29,7 @@ interface Photo {
   file: File;
   preview: string;
   key?: string;
+  url?: string;
 }
 
 const MAX_PHOTOS = 3;
@@ -76,9 +77,14 @@ export default function Sell() {
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [details, setDetails] = useState<DetailsState>(initialDetails);
   const [aiResult, setAiResult] = useState<AICheckResult | null>(null);
+  const [aiChecking, setAiChecking] = useState(false);
+  const [aiCheckedFor, setAiCheckedFor] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
   const [publishing, setPublishing] = useState(false);
+
+  const mainPhotoUrl = photos.find((photo) => photo.url)?.url;
+  const aiChecked = aiCheckedFor !== null && aiCheckedFor === mainPhotoUrl;
 
   const categories = useQuery({
     queryKey: ['categories'],
@@ -93,6 +99,8 @@ export default function Sell() {
 
   const addPhotos = useCallback(
     (accepted: File[]) => {
+      // новый фото загружено — сбрасываем одиночный зап проверки AI
+      setAiCheckedFor(null);
       setPhotos((current) => {
         const room = MAX_PHOTOS - current.length;
         if (room <= 0) {
@@ -154,8 +162,8 @@ export default function Sell() {
   };
 
   const handlePhotosNext = async () => {
-    if (photos.length < 2) {
-      toast.error('Добавьте минимум 2 фото — так покупатели доверяют больше');
+    if (photos.length < 1) {
+      toast.error('Добавьте хотя бы одно фото');
       return;
     }
 
@@ -173,24 +181,58 @@ export default function Sell() {
         const byId = new Map(pending.map((photo, index) => [photo.id, uploaded[index]]));
         nextPhotos = photos.map((photo) => {
           const image = byId.get(photo.id);
-          return image ? { ...photo, key: image.key } : photo;
+          return image ? { ...photo, key: image.key, url: image.url } : photo;
         });
         setPhotos(nextPhotos);
       }
 
-      const keys = nextPhotos.map((photo) => photo.key).filter((key): key is string => Boolean(key));
-      try {
-        const result = await listingsApi.checkImages(keys);
-        setAiResult(result);
-      } catch {
-        toast.info('AI-оценка недоступна, состояние можно указать вручную');
-      }
       setStep(2);
     } catch (error) {
       toast.error(getErrorMessage(error, 'Не удалось загрузить фото'));
     } finally {
       setUploading(false);
       setProgress(0);
+    }
+  };
+
+  const runAI = async () => {
+    const pending = photos.filter((photo) => !photo.key);
+    let nextPhotos = photos;
+
+    if (pending.length > 0) {
+      setUploading(true);
+      setProgress(0);
+      const uploaded = await uploadsApi.upload(pending.map((photo) => photo.file), setProgress);
+      const byId = new Map(pending.map((photo, index) => [photo.id, uploaded[index]]));
+      nextPhotos = photos.map((photo) => {
+        const image = byId.get(photo.id);
+        return image ? { ...photo, key: image.key, url: image.url } : photo;
+      });
+      setPhotos(nextPhotos);
+    }
+
+    const imageUrls = nextPhotos
+      .map((photo) => photo.url)
+      .filter((url): url is string => Boolean(url));
+    if (imageUrls.length === 0) {
+      toast.error('Сначала загрузите фото');
+      return;
+    }
+
+    setAiChecking(true);
+    try {
+      const result = await listingsApi.checkImages(imageUrls.slice(0, 1));
+      setAiResult(result);
+      setAiCheckedFor(imageUrls[0]);
+      setStep(2);
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 503) {
+        toast.error('Сервис проверки состояния временно недоступен, состояние можно указать вручную');
+      } else {
+        toast.info('AI-оценка недоступна, состояние можно указать вручную');
+      }
+    } finally {
+      setAiChecking(false);
     }
   };
 
@@ -381,7 +423,7 @@ export default function Sell() {
                   onClick={handlePhotosNext}
                   loading={uploading}
                   icon={ArrowRight}
-                  disabled={photos.length < 2}
+                  disabled={photos.length < 1}
                 >
                   Продолжить
                 </Button>
@@ -415,25 +457,48 @@ export default function Sell() {
                 <div className="flex flex-col gap-3 border border-night-600 bg-night-900/60 rounded-xl p-4 sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex items-start gap-3">
                     <Sparkles size={18} className="mt-0.5 text-muted" />
-                    <div>
-                      <p className="text-sm text-cream">
-                        AI-оценка состояния: <span className="text-cream">{conditionLabel(aiResult.condition)}</span>
-                      </p>
-                      <p className="text-[11px] text-muted">
-                        Уверенность {Math.round(aiResult.confidence * 100)}% · {aiResult.model_version}
+                    <div className="space-y-2">
+                      <Badge
+                        tone={
+                          aiResult.condition === 'poor'
+                            ? 'danger'
+                            : aiResult.condition === 'good'
+                              ? 'warning'
+                              : aiResult.condition === 'excellent'
+                                ? 'success'
+                                : 'warning'
+                        }
+                      >
+                        {conditionLabel(aiResult.condition)}
+                      </Badge>
+                      <p className="text-[11px] text-muted italic">
+                        AI-оценка состояния: предварительная, не является окончательной.
                       </p>
                     </div>
                   </div>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    icon={Wand2}
-                    onClick={() => updateDetail('condition', aiResult.condition)}
-                  >
-                    Применить
-                  </Button>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      icon={Wand2}
+                      onClick={() => updateDetail('condition', aiResult.condition)}
+                    >
+                      Применить
+                    </Button>
+                  </div>
                 </div>
               ) : null}
+
+              <Button
+                variant="ghost"
+                size="sm"
+                icon={Wand2}
+                onClick={runAI}
+                loading={aiChecking}
+                disabled={photos.some((photo) => !photo.url) || aiChecked}
+              >
+                Проверить состояние по фото
+              </Button>
 
               <Field label="Название" htmlFor="title" required hint="Например: Винтажная куртка Carhartt Detroit 90-х">
                 <Input
@@ -601,7 +666,19 @@ export default function Sell() {
                   <div className="flex flex-wrap gap-2">
                     <Badge tone="muted">{categoryName}</Badge>
                     <Badge tone="muted">{brandName}</Badge>
-                    <Badge tone="success">{conditionLabel(details.condition)}</Badge>
+                    <Badge
+                      tone={
+                        details.condition === 'poor'
+                          ? 'danger'
+                          : details.condition === 'good'
+                            ? 'warning'
+                            : details.condition === 'excellent'
+                              ? 'success'
+                              : 'warning'
+                      }
+                    >
+                      {conditionLabel(details.condition)}
+                    </Badge>
                     <Badge tone="default">
                       {details.sale_type === 'auction' ? 'Аукцион' : 'Фиксированная цена'}
                     </Badge>

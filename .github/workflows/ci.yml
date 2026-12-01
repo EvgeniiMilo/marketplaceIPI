@@ -90,12 +90,8 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r ml/service/requirements-dev.txt scikit-learn
 
-      - name: Run ML Unit & API Contract Tests
-        working-directory: ml/service
-        run: pytest tests/test_api.py -v
-
-      - name: Run ML Quality Gate (Metric Thresholds)
+      - name: Run ML API Contract & Quality Gate Tests
         working-directory: ml/service
         env:
           ML_ACCURACY_THRESHOLD: ${{ env.ML_ACCURACY_THRESHOLD }}
-        run: pytest tests/test_quality_gate.py -v
+        run: pytest tests/ -v

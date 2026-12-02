@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"github.com/falsefeelings/internal/ml"
 )
 
 type Service interface {
@@ -24,10 +26,11 @@ type Service interface {
 type service struct {
 	repo  Repository
 	cache *CatalogCache
+	ai    *ml.Client
 }
 
-func NewService(repo Repository, cache *CatalogCache) Service {
-	return &service{repo: repo, cache: cache}
+func NewService(repo Repository, cache *CatalogCache, ai *ml.Client) Service {
+	return &service{repo: repo, cache: cache, ai: ai}
 }
 
 func (s *service) GetCatalog(ctx context.Context, f CatalogFilter) (*CatalogPage, error) {
@@ -145,10 +148,21 @@ func (s *service) CheckAICondition(ctx context.Context, id int64) (map[string]an
 	if id <= 0 {
 		return nil, errors.New("invalid listing id")
 	}
+	listing, err := s.repo.GetByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if listing == nil {
+		return nil, errors.New("listing not found")
+	}
+	res, err := s.CheckImages(ctx, listing.Images)
+	if err != nil {
+		return nil, err
+	}
 	return map[string]any{
-		"condition":     "excellent",
-		"confidence":    0.94,
-		"model_version": "mock-v1.0",
+		"condition":     res.Condition,
+		"confidence":    res.Confidence,
+		"model_version": res.ModelVersion,
 	}, nil
 }
 
@@ -159,10 +173,14 @@ func (s *service) CheckImages(ctx context.Context, images []string) (*AICheckRes
 	if len(images) > 10 {
 		return nil, errors.New("max 10 images allowed")
 	}
+	pred, err := s.ai.Predict(ctx, images)
+	if err != nil {
+		return nil, err
+	}
 	return &AICheckResponse{
-		Condition:    "excellent",
-		Confidence:   0.94,
-		ModelVersion: "mock-v1.0",
+		Condition:    ml.ConditionBucket(pred.Condition),
+		Confidence:   pred.Confidence,
+		ModelVersion: pred.ModelVersion,
 	}, nil
 }
 

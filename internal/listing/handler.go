@@ -2,11 +2,13 @@ package listing
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
 
 	"github.com/falsefeelings/internal/auth"
+	"github.com/falsefeelings/internal/ml"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -131,6 +133,10 @@ func (h *Handler) AICheck(w http.ResponseWriter, r *http.Request) {
 	id, _ := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
 	res, err := h.svc.CheckAICondition(r.Context(), id)
 	if err != nil {
+		if errors.Is(err, ml.ErrUnavailable) {
+			writeError(w, http.StatusServiceUnavailable, err.Error())
+			return
+		}
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -145,6 +151,10 @@ func (h *Handler) AICheckImages(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := h.svc.CheckImages(r.Context(), req.Images)
 	if err != nil {
+		if errors.Is(err, ml.ErrUnavailable) {
+			writeError(w, http.StatusServiceUnavailable, err.Error())
+			return
+		}
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}

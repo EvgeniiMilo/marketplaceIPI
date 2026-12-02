@@ -429,7 +429,21 @@ function EditForm({ listing }: { listing: ListingDetail }) {
             <div className="mt-3 flex flex-wrap gap-2">
               <Badge tone="muted">{categoryName}</Badge>
               <Badge tone="muted">{brandName}</Badge>
-              {details.condition ? <Badge tone="success">{conditionLabel(details.condition)}</Badge> : null}
+              {details.condition ? (
+                <Badge
+                  tone={
+                    details.condition === 'poor'
+                      ? 'danger'
+                      : details.condition === 'good'
+                        ? 'warning'
+                        : details.condition === 'excellent'
+                          ? 'success'
+                          : 'warning'
+                  }
+                >
+                  {conditionLabel(details.condition)}
+                </Badge>
+              ) : null}
             </div>
           </div>
 

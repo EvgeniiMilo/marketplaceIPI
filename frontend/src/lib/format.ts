@@ -46,6 +46,7 @@ export function formatCountdown(ms: number): string {
 
 export const CONDITIONS: Record<string, string> = {
   new: 'Новое',
+  poor: 'Плохое',
   excellent: 'Отличное',
   good: 'Хорошее',
   fair: 'Удовлетворительное',

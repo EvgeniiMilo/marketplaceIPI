@@ -250,7 +250,7 @@ func seedListings(ctx context.Context, tx pgx.Tx, buyerID, sellerID, seller2ID, 
 			_, err = tx.Exec(ctx, `
 				INSERT INTO bids (auction_id, bidder_id, amount, idempotency_key)
 				VALUES ($1, $2, $3, $4)
-				ON CONFLICT (idempotency_key) DO NOTHING
+				ON CONFLICT DO NOTHING
 			`, auctionID, buyerID, bidAmount, fmt.Sprintf("seed-bid-%d", auctionID))
 			if err != nil {
 				return err

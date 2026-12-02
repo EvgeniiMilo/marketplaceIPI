@@ -2,7 +2,8 @@ package auction
 
 import (
 	"context"
-	"errors"
+	"math"
+	"strings"
 	"time"
 )
 
@@ -23,22 +24,23 @@ func NewService(repo Repository, invalidateCatalog func(context.Context)) Servic
 }
 
 func (s *service) Create(ctx context.Context, sellerID int64, req CreateAuctionRequest) (int64, error) {
-	if req.StartPrice <= 0 {
-		return 0, errors.New("start_price must be positive")
+	if req.ListingID <= 0 {
+		return 0, errInvalidListingID
 	}
-	if req.MinimumBidIncrement <= 0 {
-		return 0, errors.New("minimum_bid_increment must be positive")
+	startPrice, ok := cents(req.StartPrice)
+	if !ok {
+		return 0, errInvalidStartPrice
 	}
-	if req.StartAt.IsZero() || req.EndAt.IsZero() {
-		return 0, errors.New("start_at and end_at are required")
+	increment, ok := cents(req.MinimumBidIncrement)
+	if !ok {
+		return 0, errInvalidIncrement
 	}
-	if time.Now().After(req.StartAt) {
-		return 0, errors.New("start_at must be in the future")
+	startAt := req.StartAt.Truncate(time.Microsecond)
+	endAt := req.EndAt.Truncate(time.Microsecond)
+	if startAt.IsZero() || !endAt.After(startAt) {
+		return 0, errInvalidSchedule
 	}
-	if req.EndAt.Before(req.StartAt) {
-		return 0, errors.New("end_at must be after start_at")
-	}
-	id, err := s.repo.Create(ctx, sellerID, req)
+	id, err := s.repo.Create(ctx, sellerID, req.ListingID, startPrice, increment, startAt, endAt)
 	if err == nil {
 		s.invalidateCatalog(ctx)
 	}
@@ -50,15 +52,31 @@ func (s *service) GetAll(ctx context.Context) ([]AuctionResponse, error) {
 }
 
 func (s *service) GetByID(ctx context.Context, id int64) (*AuctionDetailResponse, error) {
+	if id <= 0 {
+		return nil, errAuctionNotFound
+	}
 	return s.repo.GetByID(ctx, id)
 }
 
 func (s *service) PlaceBid(ctx context.Context, auctionID, bidderID int64, req PlaceBidRequest) error {
-	if req.Amount <= 0 {
-		return errors.New("amount must be positive")
+	if auctionID <= 0 {
+		return errAuctionNotFound
 	}
-	if req.IdempotencyKey == "" {
-		return errors.New("idempotency_key is required")
+	amount, ok := cents(req.Amount)
+	if !ok {
+		return errInvalidAmount
 	}
-	return s.repo.PlaceBid(ctx, auctionID, bidderID, req.Amount, req.IdempotencyKey)
+	if strings.TrimSpace(req.IdempotencyKey) == "" || len(req.IdempotencyKey) > 128 || strings.ContainsRune(req.IdempotencyKey, '\x00') {
+		return errInvalidIdempotencyKey
+	}
+	return s.repo.PlaceBid(ctx, auctionID, bidderID, amount, req.IdempotencyKey)
+}
+
+// PostgreSQL stores amounts as NUMERIC(14,2). Work in whole kopecks when comparing bids.
+func cents(amount float64) (int64, bool) {
+	rounded := math.Round(amount * 100)
+	if !(amount > 0 && amount <= 999999999999.99) || rounded/100 != amount {
+		return 0, false
+	}
+	return int64(rounded), true
 }

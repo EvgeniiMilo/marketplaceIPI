@@ -70,6 +70,7 @@ export const LISTING_STATUSES: Record<string, string> = {
   on_moderation: 'На модерации',
   rejected: 'Отклонён',
   sold: 'Продан',
+  archived: 'В архиве',
   draft: 'Черновик',
 };
 
@@ -78,6 +79,7 @@ export function listingStatusLabel(value: string): string {
 }
 
 export const ORDER_STATUSES: Record<string, string> = {
+  created: 'Создан',
   escrow_held: 'Оплачен, деньги в escrow',
   paid: 'Оплачен',
   shipped: 'Отправлен',

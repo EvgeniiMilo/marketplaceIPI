@@ -63,6 +63,7 @@ type MyListingResponse struct {
 
 type ListingDetailResponse struct {
 	ListingResponse
+	AuctionID   *int64 `json:"auction_id"`
 	Description string `json:"description"`
 	Size        string `json:"size"`
 	Color       string `json:"color"`

@@ -40,6 +40,7 @@ export interface ListingSummary {
 }
 
 export interface ListingDetail extends ListingSummary {
+  auction_id: number | null;
   description: string;
   size: string;
   color: string;
@@ -119,7 +120,6 @@ export interface Bid {
   auction_id: number;
   bidder_id: number;
   amount: number;
-  idempotency_key: string | null;
   created_at: string;
 }
 
@@ -129,11 +129,12 @@ export interface Auction {
   start_price: number;
   current_price: number;
   minimum_bid_increment: number;
+  minimum_bid: number;
   leader_id: number | null;
   bids_count: number;
   start_at: string;
   end_at: string;
-  status: string;
+  status: 'pending' | 'active' | 'finished' | 'cancelled';
   winner_id: number | null;
   title: string;
   cover_image: string;

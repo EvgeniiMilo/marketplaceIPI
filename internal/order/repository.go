@@ -41,7 +41,7 @@ func (r *pgRepository) Checkout(ctx context.Context, buyerID int64) ([]int64, er
 		FROM cart_items ci
 		JOIN carts c ON ci.cart_id = c.id
 		JOIN listings l ON ci.listing_id = l.id
-		WHERE c.user_id = $1 AND l.status = 'active'
+		WHERE c.user_id = $1 AND l.status = 'active' AND l.sale_type = 'fixed_price'
 		FOR UPDATE OF l
 	`, buyerID)
 	if err != nil {
@@ -66,6 +66,9 @@ func (r *pgRepository) Checkout(ctx context.Context, buyerID int64) ([]int64, er
 		totalSum += i.Price
 	}
 	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 
 	if len(items) == 0 {
 		return nil, errors.New("cart is empty or items unavailable")

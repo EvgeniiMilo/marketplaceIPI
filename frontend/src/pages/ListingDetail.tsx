@@ -46,13 +46,12 @@ export default function ListingDetail() {
 
   const isAuction = listing.data?.sale_type === 'auction';
 
-  const auctions = useQuery({
-    queryKey: ['auctions'],
-    queryFn: auctionsApi.list,
-    enabled: isAuction,
+  const auctionId = listing.data?.auction_id;
+  const { data: auction } = useQuery({
+    queryKey: ['auction', String(auctionId)],
+    queryFn: () => auctionsApi.get(auctionId!),
+    enabled: isAuction && Boolean(auctionId) && listing.data?.status !== 'on_moderation',
   });
-
-  const auction = auctions.data?.find((item) => item.listing_id === listing.data?.id);
 
   const addToCart = useMutation({
     mutationFn: () => cartApi.add(Number(id)),

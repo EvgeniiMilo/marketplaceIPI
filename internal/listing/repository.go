@@ -145,12 +145,13 @@ func (r *pgRepository) GetByID(ctx context.Context, id int64) (*ListingDetailRes
 			l.id, l.title, COALESCE(l.description, ''), l.price, l.sale_type,
 			COALESCE(c.name, ''), COALESCE(b.name, ''),
 			COALESCE(l.size, ''), COALESCE(l.color, ''), COALESCE(l.condition, ''),
-			u.id, u.display_name, r.name, l.status, COALESCE(img.storage_key, '')
+			u.id, u.display_name, r.name, l.status, COALESCE(img.storage_key, ''), a.id
 		FROM listings l
 		LEFT JOIN categories c ON l.category_id = c.id
 		LEFT JOIN brands b ON l.brand_id = b.id
 		JOIN users u ON l.seller_id = u.id
 		JOIN roles r ON r.id = u.role_id
+		LEFT JOIN auctions a ON a.listing_id = l.id
 		LEFT JOIN LATERAL (
 			SELECT storage_key FROM listing_images
 			WHERE listing_id = l.id ORDER BY position ASC LIMIT 1
@@ -161,7 +162,7 @@ func (r *pgRepository) GetByID(ctx context.Context, id int64) (*ListingDetailRes
 	err := r.db.QueryRow(ctx, query, id).Scan(
 		&l.ID, &l.Title, &l.Description, &l.Price, &l.SaleType,
 		&l.Category, &l.Brand, &l.Size, &l.Color, &l.Condition,
-		&l.SellerID, &l.SellerName, &l.SellerRole, &l.Status, &l.CoverImage,
+		&l.SellerID, &l.SellerName, &l.SellerRole, &l.Status, &l.CoverImage, &l.AuctionID,
 	)
 	if err != nil {
 		return nil, err

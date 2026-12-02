@@ -2,8 +2,10 @@ package cart
 
 import (
 	"context"
+	"errors"
 
 	"github.com/falsefeelings/internal/media"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -26,13 +28,22 @@ func NewRepository(db *pgxpool.Pool, base *media.Resolver) Repository {
 }
 
 func (r *pgRepository) GetOrCreateCart(ctx context.Context, userID int64) (int64, error) {
+	const findCart = "SELECT id FROM carts WHERE user_id = $1"
 	var cartID int64
-	err := r.db.QueryRow(ctx, "SELECT id FROM carts WHERE user_id = $1", userID).Scan(&cartID)
-	if err == nil {
-		return cartID, nil
+	err := r.db.QueryRow(ctx, findCart, userID).Scan(&cartID)
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return cartID, err
 	}
 
-	err = r.db.QueryRow(ctx, "INSERT INTO carts (user_id) VALUES ($1) RETURNING id", userID).Scan(&cartID)
+	err = r.db.QueryRow(ctx, `
+		INSERT INTO carts (user_id) VALUES ($1)
+		ON CONFLICT (user_id) DO NOTHING
+		RETURNING id
+	`, userID).Scan(&cartID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		// Another request created the cart while this request was inserting it.
+		err = r.db.QueryRow(ctx, findCart, userID).Scan(&cartID)
+	}
 	return cartID, err
 }
 

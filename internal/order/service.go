@@ -9,11 +9,12 @@ type Service interface {
 }
 
 type service struct {
-	repo Repository
+	repo              Repository
+	invalidateCatalog func(context.Context)
 }
 
-func NewService(repo Repository) Service {
-	return &service{repo: repo}
+func NewService(repo Repository, invalidateCatalog func(context.Context)) Service {
+	return &service{repo: repo, invalidateCatalog: invalidateCatalog}
 }
 
 func (s *service) Checkout(ctx context.Context, buyerID int64) (*CheckoutResponse, error) {
@@ -21,6 +22,7 @@ func (s *service) Checkout(ctx context.Context, buyerID int64) (*CheckoutRespons
 	if err != nil {
 		return nil, err
 	}
+	s.invalidateCatalog(ctx)
 	return &CheckoutResponse{
 		OrderIDs: orderIDs,
 		Message:  "success",

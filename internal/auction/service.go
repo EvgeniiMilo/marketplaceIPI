@@ -14,11 +14,12 @@ type Service interface {
 }
 
 type service struct {
-	repo Repository
+	repo              Repository
+	invalidateCatalog func(context.Context)
 }
 
-func NewService(repo Repository) Service {
-	return &service{repo: repo}
+func NewService(repo Repository, invalidateCatalog func(context.Context)) Service {
+	return &service{repo: repo, invalidateCatalog: invalidateCatalog}
 }
 
 func (s *service) Create(ctx context.Context, sellerID int64, req CreateAuctionRequest) (int64, error) {
@@ -37,7 +38,11 @@ func (s *service) Create(ctx context.Context, sellerID int64, req CreateAuctionR
 	if req.EndAt.Before(req.StartAt) {
 		return 0, errors.New("end_at must be after start_at")
 	}
-	return s.repo.Create(ctx, sellerID, req)
+	id, err := s.repo.Create(ctx, sellerID, req)
+	if err == nil {
+		s.invalidateCatalog(ctx)
+	}
+	return id, err
 }
 
 func (s *service) GetAll(ctx context.Context) ([]AuctionResponse, error) {

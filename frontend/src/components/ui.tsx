@@ -130,7 +130,7 @@ export function Select({ options, placeholder, className, ...props }: SelectProp
 
 /* ---------- Badge ---------- */
 
-type BadgeTone = 'default' | 'accent' | 'success' | 'danger' | 'muted';
+type BadgeTone = 'default' | 'accent' | 'success' | 'danger' | 'muted' | 'warning';
 
 const badgeToneClass: Record<BadgeTone, string> = {
   default: 'border-night-600 bg-night-850 text-cream',
@@ -138,6 +138,7 @@ const badgeToneClass: Record<BadgeTone, string> = {
   success: 'border-success/30 bg-success/10 text-success',
   danger: 'border-danger/30 bg-danger/10 text-danger',
   muted: 'border-night-600 bg-night-900 text-muted',
+  warning: 'border-warning/30 bg-warning/10 text-warning',
 };
 
 export function Badge({

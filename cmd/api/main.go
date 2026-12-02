@@ -23,6 +23,7 @@ import (
 	"github.com/falsefeelings/internal/listing"
 	"github.com/falsefeelings/internal/media"
 	mw "github.com/falsefeelings/internal/middleware"
+	"github.com/falsefeelings/internal/ml"
 	"github.com/falsefeelings/internal/moderation"
 	"github.com/falsefeelings/internal/order"
 	"github.com/falsefeelings/internal/storage"
@@ -76,7 +77,7 @@ func main() {
 	authHandler := auth.NewHandler(authSvc)
 
 	listingRepo := listing.NewRepository(pool, mediaResolver)
-	listingSvc := listing.NewService(listingRepo)
+	listingSvc := listing.NewService(listingRepo, ml.NewClient(env("ML_SERVICE_URL", "http://localhost:8000")))
 	listingHandler := listing.NewHandler(listingSvc)
 
 	moderationRepo := moderation.NewRepository(pool, mediaResolver)

@@ -150,8 +150,9 @@ export default function WalletPage() {
                 <Input
                   id="deposit-amount"
                   type="number"
-                  min={1}
-                  inputMode="numeric"
+                  min={0.01}
+                  step={0.01}
+                  inputMode="decimal"
                   value={amount}
                   onChange={(event) => setAmount(event.target.value)}
                   placeholder="10 000"

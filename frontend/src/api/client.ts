@@ -67,6 +67,7 @@ const errorTranslations: Record<string, string> = {
   'invalid listing id': 'Некорректный номер объявления',
   'invalid sale_type': 'Некорректный тип продажи',
   'amount must be positive': 'Сумма должна быть больше нуля',
+  'amount must have at most two decimal places': 'Введите сумму с точностью до копейки',
   'max deposit is 1,000,000': 'Максимальное пополнение — 1 000 000 ₽',
   'comment is required for rejection': 'Укажите причину отказа',
   'at least one photo is required': 'Добавьте хотя бы одно фото',

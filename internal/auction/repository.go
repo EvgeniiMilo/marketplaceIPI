@@ -15,7 +15,7 @@ type Repository interface {
 	GetAll(ctx context.Context) ([]AuctionResponse, error)
 	GetByID(ctx context.Context, id int64) (*AuctionDetailResponse, error)
 	PlaceBid(ctx context.Context, auctionID, bidderID, amount int64, idempotencyKey string) error
-	CloseExpired(ctx context.Context) error
+	CloseExpired(ctx context.Context) (int, error)
 }
 
 type pgRepository struct {

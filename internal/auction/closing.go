@@ -9,12 +9,16 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-func RunClosingWorker(ctx context.Context, repo Repository, log *slog.Logger) {
+func RunClosingWorker(ctx context.Context, repo Repository, log *slog.Logger, invalidateCatalog func(context.Context)) {
 	ticker := time.NewTicker(5 * time.Second)
 	defer ticker.Stop()
 
 	for ctx.Err() == nil {
-		if err := repo.CloseExpired(ctx); err != nil && ctx.Err() == nil {
+		count, err := repo.CloseExpired(ctx)
+		if count > 0 {
+			invalidateCatalog(ctx)
+		}
+		if err != nil && ctx.Err() == nil {
 			log.Error("close expired auctions", "err", err)
 		}
 		select {
@@ -25,15 +29,15 @@ func RunClosingWorker(ctx context.Context, repo Repository, log *slog.Logger) {
 	}
 }
 
-func (r *pgRepository) CloseExpired(ctx context.Context) error {
+func (r *pgRepository) CloseExpired(ctx context.Context) (int, error) {
 	const batchSize = 50
-	for range batchSize {
+	for count := 0; count < batchSize; count++ {
 		closed, err := r.closeNext(ctx)
 		if err != nil || !closed {
-			return err
+			return count, err
 		}
 	}
-	return nil
+	return batchSize, nil
 }
 
 func (r *pgRepository) closeNext(ctx context.Context) (bool, error) {

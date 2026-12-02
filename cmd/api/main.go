@@ -46,7 +46,11 @@ func main() {
 	defer pool.Close()
 
 	redisAddr := env("REDIS_ADDR", "localhost:6379")
-	rdb := redis.NewClient(&redis.Options{Addr: redisAddr})
+	rdb := redis.NewClient(&redis.Options{
+		Addr:                  redisAddr,
+		ContextTimeoutEnabled: true,
+	})
+	defer rdb.Close()
 	if err := rdb.Ping(ctx).Err(); err != nil {
 		log.Error("redis ping failed", "err", err)
 		os.Exit(1)
@@ -71,17 +75,20 @@ func main() {
 		log.Warn("object storage public policy failed", "err", err)
 	}
 
+	catalogCache := listing.NewCatalogCache(rdb, log)
+
 	authRepo := auth.NewRepository(pool)
 	authCache := auth.NewSessionCache(rdb)
-	authSvc := auth.NewService(authRepo, authCache, log)
+	authSvc := auth.NewService(authRepo, authCache, log, catalogCache.Invalidate)
 	authHandler := auth.NewHandler(authSvc)
 
 	listingRepo := listing.NewRepository(pool, mediaResolver)
-	listingSvc := listing.NewService(listingRepo, ml.NewClient(env("ML_SERVICE_URL", "http://localhost:8000")))
+	mlClient := ml.NewClient(env("ML_SERVICE_URL", "http://localhost:8000"))
+	listingSvc := listing.NewService(listingRepo, catalogCache, mlClient)
 	listingHandler := listing.NewHandler(listingSvc)
 
 	moderationRepo := moderation.NewRepository(pool, mediaResolver)
-	moderationSvc := moderation.NewService(moderationRepo)
+	moderationSvc := moderation.NewService(moderationRepo, catalogCache.Invalidate)
 	moderationHandler := moderation.NewHandler(moderationSvc)
 
 	cartRepo := cart.NewRepository(pool, mediaResolver)
@@ -89,7 +96,7 @@ func main() {
 	cartHandler := cart.NewHandler(cartSvc)
 
 	orderRepo := order.NewRepository(pool, mediaResolver)
-	orderSvc := order.NewService(orderRepo)
+	orderSvc := order.NewService(orderRepo, catalogCache.Invalidate)
 	orderHandler := order.NewHandler(orderSvc)
 
 	walletRepo := wallet.NewRepository(pool)
@@ -97,7 +104,7 @@ func main() {
 	walletHandler := wallet.NewHandler(walletSvc)
 
 	auctionRepo := auction.NewRepository(pool, mediaResolver)
-	auctionSvc := auction.NewService(auctionRepo)
+	auctionSvc := auction.NewService(auctionRepo, catalogCache.Invalidate)
 	auctionHandler := auction.NewHandler(auctionSvc)
 
 	uploadHandler := upload.NewHandler(store)
@@ -214,7 +221,7 @@ func main() {
 	auctionWorkerDone := make(chan struct{})
 	go func() {
 		defer close(auctionWorkerDone)
-		auction.RunClosingWorker(ctx, auctionRepo, log)
+		auction.RunClosingWorker(ctx, auctionRepo, log, catalogCache.Invalidate)
 	}()
 
 	go func() {

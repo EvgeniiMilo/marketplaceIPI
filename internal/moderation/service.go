@@ -12,11 +12,12 @@ type Service interface {
 }
 
 type service struct {
-	repo Repository
+	repo              Repository
+	invalidateCatalog func(context.Context)
 }
 
-func NewService(repo Repository) Service {
-	return &service{repo: repo}
+func NewService(repo Repository, invalidateCatalog func(context.Context)) Service {
+	return &service{repo: repo, invalidateCatalog: invalidateCatalog}
 }
 
 func (s *service) GetPending(ctx context.Context) ([]PendingListingResponse, error) {
@@ -24,12 +25,20 @@ func (s *service) GetPending(ctx context.Context) ([]PendingListingResponse, err
 }
 
 func (s *service) Approve(ctx context.Context, listingID, moderatorID int64) error {
-	return s.repo.Approve(ctx, listingID, moderatorID)
+	if err := s.repo.Approve(ctx, listingID, moderatorID); err != nil {
+		return err
+	}
+	s.invalidateCatalog(ctx)
+	return nil
 }
 
 func (s *service) Reject(ctx context.Context, listingID, moderatorID int64, req RejectRequest) error {
 	if req.Comment == "" {
 		return errors.New("comment is required for rejection")
 	}
-	return s.repo.Reject(ctx, listingID, moderatorID, req.Comment)
+	if err := s.repo.Reject(ctx, listingID, moderatorID, req.Comment); err != nil {
+		return err
+	}
+	s.invalidateCatalog(ctx)
+	return nil
 }

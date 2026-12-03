@@ -69,6 +69,30 @@ services:
       - ./ml/service/weights:/models:ro
     restart: unless-stopped
 
+  test-runner:
+    image: golang:1.26
+    profiles: ["test"]
+    working_dir: /app
+    volumes:
+      - .:/app
+    environment:
+      CGO_ENABLED: "1"
+      DATABASE_URL: postgres://app:app@postgres:5432/vintage?sslmode=disable
+      DB_URL: postgres://app:app@postgres:5432/vintage?sslmode=disable
+      REDIS_ADDR: redis:6379
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ACCESS_KEY: minioadmin
+      MINIO_SECRET_KEY: minioadmin
+      API_URL: http://localhost:8080
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    command: ["bash", "tests/run_all.sh"]
+
 volumes:
   pg_data:
   redis_data:
